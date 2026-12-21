@@ -16,10 +16,40 @@ from langgraph.graph import StateGraph, START, END
 try:
     spark = SparkSession.builder.getOrCreate()          # notebooks: attached session
 except Exception:
-    # Model Serving image: needs a remote Databricks Connect session (serverless, embedded creds)
+    # Model Serving image: needs a remote Databricks Connect session (serverless).
+    # When the restricted SP's OAuth credentials (DATABRICKS_CLIENT_ID/SECRET) are present,
+    # force plain OAuth M2M for the Spark session too: the default serving-scoped
+    # credential is rejected by Unity Catalog reads, while the SP carries the Task 10
+    # least-privilege grants (tools + gold only, bronze/silver excluded).
+    import os
     from databricks.connect import DatabricksSession
-    spark = DatabricksSession.builder.serverless(True).getOrCreate()
-w = WorkspaceClient()
+    _cid, _csec = os.environ.get("DATABRICKS_CLIENT_ID"), os.environ.get("DATABRICKS_CLIENT_SECRET")
+    if _cid and _csec:
+        try:
+            spark = DatabricksSession.builder.serverless(True).sdkConfig(
+                client_id=_cid, client_secret=_csec, auth_type="oauth-m2m").getOrCreate()
+        except TypeError:
+            spark = DatabricksSession.builder.serverless(True).sdkConfig(
+                client_id=_cid, client_secret=_csec).getOrCreate()
+    else:
+        spark = DatabricksSession.builder.serverless(True).getOrCreate()
+
+def _sdk_client():
+    # same M2M rule for the SDK client (vector search queries need the SP identity;
+    # the serving-scoped default credential is denied by the vector search service)
+    import os
+    cid, csec = os.environ.get("DATABRICKS_CLIENT_ID"), os.environ.get("DATABRICKS_CLIENT_SECRET")
+    if not (cid and csec):
+        return WorkspaceClient()
+    _kw = {"client_id": cid, "client_secret": csec}
+    if os.environ.get("DATABRICKS_HOST"):
+        _kw["host"] = os.environ["DATABRICKS_HOST"]
+    try:
+        return WorkspaceClient(auth_type="oauth-m2m", **_kw)
+    except TypeError:
+        return WorkspaceClient(**_kw)
+
+w = _sdk_client()
 llm = get_deploy_client("databricks")
 CFG = {}
 
