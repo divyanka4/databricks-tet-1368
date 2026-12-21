@@ -1,0 +1,91 @@
+# Task 6 — Orchestration, Automation and Operations.
+# One parameterized job deployed through this Declarative Automation Bundle (Deploy action in
+# the bundle editor). Task chain and dependencies:
+#   ingest_bronze -> silver_transform -> dq_gate -> scd1_customer -> gold_build
+# A downstream task only starts if the previous one succeeded, so a Gold refresh (including
+# ops.reconciliation) never runs when Silver processing failed.
+# dq_gate (notebooks/06_operations) fails the job when any table's reject rate exceeds
+# dq_reject_threshold_pct; simulate_failure=true makes silver_transform fail on purpose.
+resources:
+  jobs:
+    travelco_pipeline:
+      name: "travelco-pipeline-${bundle.target}"
+
+      # Job parameters (required by the paper).
+      parameters:
+        - name: catalog
+          default: dev
+        - name: env
+          default: dev
+        - name: batch_id
+          default: "1"
+        - name: as_of_date
+          default: "2026-12-21"
+        - name: dq_reject_threshold_pct
+          default: "10"
+        - name: simulate_failure
+          default: "false"
+
+      # Notebook tasks without cluster config run on serverless by default.
+      tasks:
+        - task_key: ingest_bronze
+          notebook_task:
+            notebook_path: ../src/notebooks/02_bronze_ingestion.ipynb
+            base_parameters:
+              catalog: "{{job.parameters.catalog}}"
+              schema: bronze
+              environment: "{{job.parameters.env}}"
+              _batch_id: "{{job.parameters.batch_id}}"
+              as_of_date: "{{job.parameters.as_of_date}}"
+              source_volume_path: "/Volumes/{{job.parameters.catalog}}/landing/source_files"
+          timeout_seconds: 1800
+          max_retries: 2                # retry on ingest_bronze (paper requirement)
+          min_retry_interval_millis: 60000
+
+        - task_key: silver_transform
+          depends_on:
+            - task_key: ingest_bronze
+          notebook_task:
+            notebook_path: ../src/notebooks/03_silver_quality.ipynb
+            base_parameters:
+              catalog: "{{job.parameters.catalog}}"
+              schema: silver
+              environment: "{{job.parameters.env}}"
+              _batch_id: "{{job.parameters.batch_id}}"
+              as_of_date: "{{job.parameters.as_of_date}}"
+              source_volume_path: "/Volumes/{{job.parameters.catalog}}/landing/source_files"
+              # simulate_failure (job parameter, same widget name) fails this task on purpose.
+          timeout_seconds: 1800
+
+        - task_key: dq_gate
+          depends_on:
+            - task_key: silver_transform
+          notebook_task:
+            notebook_path: ../src/notebooks/06_operations.ipynb
+            base_parameters:
+              catalog: "{{job.parameters.catalog}}"
+              as_of_date: "{{job.parameters.as_of_date}}"
+              dq_reject_threshold_pct: "{{job.parameters.dq_reject_threshold_pct}}"
+          timeout_seconds: 1800
+
+        - task_key: scd1_customer
+          depends_on:
+            - task_key: dq_gate
+          notebook_task:
+            notebook_path: ../src/notebooks/04_scd1_customer.ipynb
+            base_parameters:
+              catalog: "{{job.parameters.catalog}}"
+              _batch_id: "{{job.parameters.batch_id}}"
+              as_of_date: "{{job.parameters.as_of_date}}"
+          timeout_seconds: 1800
+
+        - task_key: gold_build
+          depends_on:
+            - task_key: scd1_customer
+          notebook_task:
+            notebook_path: ../src/notebooks/05_gold_model.ipynb
+            base_parameters:
+              catalog: "{{job.parameters.catalog}}"
+              as_of_date: "{{job.parameters.as_of_date}}"
+              # rebuilds Gold facts/dims/views and ops.reconciliation in one run
+          timeout_seconds: 1800
