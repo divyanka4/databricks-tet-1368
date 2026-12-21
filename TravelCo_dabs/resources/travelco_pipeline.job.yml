@@ -1,17 +1,11 @@
 # Task 6 — Orchestration, Automation and Operations.
-# One parameterized job deployed through this Declarative Automation Bundle (Deploy action in
-# the bundle editor). Task chain and dependencies:
-#   ingest_bronze -> silver_transform -> dq_gate -> scd1_customer -> gold_build
-# A downstream task only starts if the previous one succeeded, so a Gold refresh (including
-# ops.reconciliation) never runs when Silver processing failed.
-# dq_gate (notebooks/06_operations) fails the job when any table's reject rate exceeds
-# dq_reject_threshold_pct; simulate_failure=true makes silver_transform fail on purpose.
+
 resources:
   jobs:
     travelco_pipeline:
       name: "travelco-pipeline-${bundle.target}"
 
-      # Job parameters (required by the paper).
+      # Job parameters
       parameters:
         - name: catalog
           default: dev
@@ -39,7 +33,7 @@ resources:
               as_of_date: "{{job.parameters.as_of_date}}"
               source_volume_path: "/Volumes/{{job.parameters.catalog}}/landing/source_files"
           timeout_seconds: 1800
-          max_retries: 2                # retry on ingest_bronze (paper requirement)
+          max_retries: 2               
           min_retry_interval_millis: 60000
 
         - task_key: silver_transform

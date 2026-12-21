@@ -1,0 +1,490 @@
+{
+  "datasets": [
+    {
+      "name": "booking_kpis",
+      "displayName": "Gold Booking KPIs",
+      "config": {
+        "source": "SELECT\n  b.booking_id,\n  b.booking_date,\n  b.booking_status,\n  b.booking_channel,\n  b.booking_value,\n  d.destination_name,\n  r.review_count,\n  r.rating_sum\nFROM dev.gold.fact_booking b LEFT JOIN dev.gold.dim_destination d\n  ON b.destination_id = d.destination_id\nLEFT JOIN (\n  SELECT booking_id, COUNT(*) AS review_count, SUM(rating) AS rating_sum\n  FROM dev.gold.fact_review\n  GROUP BY booking_id\n) r ON b.booking_id = r.booking_id",
+        "measures": [
+          {
+            "name": "total_bookings",
+            "expr": "COUNT(1)",
+            "comment": "Total accepted Gold bookings."
+          },
+          {
+            "name": "booked_revenue",
+            "expr": "SUM(booking_value) FILTER (WHERE booking_status IN ('Confirmed','Completed') AND booking_date <= '2026-12-21')",
+            "comment": "Sum of booking values (INR) per the Gold KPI definition.",
+            "format": {
+              "type": "currency",
+              "currencyCode": "INR",
+              "abbreviation": "compact"
+            }
+          },
+          {
+            "name": "cancelled_bookings",
+            "expr": "SUM(CASE WHEN booking_status = 'Cancelled' THEN 1 ELSE 0 END)"
+          },
+          {
+            "name": "cancellation_rate",
+            "expr": "MEASURE(`cancelled_bookings`) / MEASURE(`total_bookings`)",
+            "comment": "Cancelled bookings divided by total bookings.",
+            "format": {
+              "type": "percentage",
+              "decimalPlaces": {
+                "type": "exact",
+                "places": 2.0
+              }
+            }
+          },
+          {
+            "name": "review_count",
+            "expr": "SUM(review_count)"
+          },
+          {
+            "name": "rating_sum",
+            "expr": "SUM(rating_sum)"
+          },
+          {
+            "name": "average_rating",
+            "expr": "MEASURE(`rating_sum`) / MEASURE(`review_count`)",
+            "comment": "Mean customer review rating (1-5).",
+            "format": {
+              "type": "number",
+              "decimalPlaces": {
+                "type": "exact",
+                "places": 2.0
+              }
+            }
+          }
+        ],
+        "version": "1.1",
+        "comment": "Booking KPIs from the Gold layer for the TravelCo one-page dashboard.",
+        "dimensions": [
+          {
+            "name": "booking_date",
+            "expr": "booking_date",
+            "comment": "Date the booking was created."
+          },
+          {
+            "name": "destination_name",
+            "expr": "COALESCE(destination_name, 'Unknown')"
+          },
+          {
+            "name": "booking_status",
+            "expr": "booking_status"
+          }
+        ]
+      }
+    }
+  ],
+  "pages": [
+    {
+      "name": "34c582b3",
+      "displayName": "Gold Analysis",
+      "layout": [
+        {
+          "widget": {
+            "name": "total_bookings",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "booking_kpis",
+                  "fields": [
+                    {
+                      "name": "measure(total_bookings)",
+                      "expression": "MEASURE(`total_bookings`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Total Bookings"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(total_bookings)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "booked_revenue",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "booking_kpis",
+                  "fields": [
+                    {
+                      "name": "measure(booked_revenue)",
+                      "expression": "MEASURE(`booked_revenue`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Booked Revenue"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(booked_revenue)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 0,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "cancellation_rate",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "booking_kpis",
+                  "fields": [
+                    {
+                      "name": "measure(cancellation_rate)",
+                      "expression": "MEASURE(`cancellation_rate`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Cancellation Rate"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(cancellation_rate)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 0,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "average_rating",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "booking_kpis",
+                  "fields": [
+                    {
+                      "name": "measure(average_rating)",
+                      "expression": "MEASURE(`average_rating`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Average Rating"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(average_rating)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 0,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "monthly_revenue_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "booking_kpis",
+                  "fields": [
+                    {
+                      "name": "monthly(booking_date)",
+                      "expression": "DATE_TRUNC(\"MONTH\", `booking_date`)"
+                    },
+                    {
+                      "name": "measure(booked_revenue)",
+                      "expression": "MEASURE(`booked_revenue`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Monthly Booked Revenue Trend"
+              },
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "monthly(booking_date)",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "measure(booked_revenue)",
+                  "displayName": "booked_revenue",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 3,
+            "width": 8,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "revenue_by_destination",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "booking_kpis",
+                  "fields": [
+                    {
+                      "name": "destination_name",
+                      "expression": "`destination_name`"
+                    },
+                    {
+                      "name": "measure(booked_revenue)",
+                      "expression": "MEASURE(`booked_revenue`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Booked Revenue by Destination"
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "destination_name",
+                  "displayName": "destination_name",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "measure(booked_revenue)",
+                  "displayName": "booked_revenue",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "destination_name",
+                  "displayName": "destination_name",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 3,
+            "width": 4,
+            "height": 5
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "global_filters",
+      "displayName": "Global Filters",
+      "layout": [
+        {
+          "widget": {
+            "name": "booking_date_range",
+            "queries": [
+              {
+                "name": "dashboards/01f1fd1279d81e1cb88d90beaf08dbe3/datasets/01f1fd12e80119faa4eeeea4422cc379_booking_date",
+                "query": {
+                  "datasetName": "booking_kpis",
+                  "fields": [
+                    {
+                      "name": "booking_date",
+                      "expression": "`booking_date`"
+                    },
+                    {
+                      "name": "booking_date_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "frame": {
+                "showTitle": true,
+                "title": "Booking Date Range"
+              },
+              "widgetType": "filter-date-range-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "booking_date",
+                    "queryName": "dashboards/01f1fd1279d81e1cb88d90beaf08dbe3/datasets/01f1fd12e80119faa4eeeea4422cc379_booking_date"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 1,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "destination",
+            "queries": [
+              {
+                "name": "dashboards/01f1fd1279d81e1cb88d90beaf08dbe3/datasets/01f1fd12e80119faa4eeeea4422cc379_destination_name",
+                "query": {
+                  "datasetName": "booking_kpis",
+                  "fields": [
+                    {
+                      "name": "destination_name",
+                      "expression": "`destination_name`"
+                    },
+                    {
+                      "name": "destination_name_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "frame": {
+                "showTitle": true,
+                "title": "Destination"
+              },
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "destination_name",
+                    "queryName": "dashboards/01f1fd1279d81e1cb88d90beaf08dbe3/datasets/01f1fd12e80119faa4eeeea4422cc379_destination_name"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 1,
+            "height": 2
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_GLOBAL_FILTERS",
+      "layoutVersion": "GRID_V1"
+    }
+  ],
+  "uiSettings": {
+    "theme": {
+      "widgetHeaderAlignment": "ALIGNMENT_UNSPECIFIED"
+    },
+    "applyModeEnabled": false
+  }
+}
